@@ -33,6 +33,16 @@
         <span>{{ field }}</span>
         <input v-model="filters[field]" :data-testid="`filter-${field}`" :placeholder="`按${field}检索`" />
       </label>
+      <template v-if="meta.key === 'illegal_clue'">
+        <label class="filter-item">
+          <span>办理单位</span>
+          <input v-model="actionUnit" data-testid="action-unit" placeholder="如 东队 / 西队" />
+        </label>
+        <label class="filter-item">
+          <span>经办人</span>
+          <input v-model="actionOperator" data-testid="action-operator" placeholder="如 东队·赵敏" />
+        </label>
+      </template>
       <button class="btn" data-testid="query" type="submit">查询</button>
       <button class="btn ghost" data-testid="reset" type="button" @click="resetFilters">重置条件</button>
     </form>
@@ -90,6 +100,12 @@
       <span>共 {{ total }} 条{{ meta.name }}记录</span>
       <span v-if="errorMessage" class="error-text">{{ errorMessage }}</span>
     </footer>
+
+    <ClueHandoverPanel
+      v-if="meta.key === 'illegal_clue'"
+      :initial-clue-id="2"
+      :initial-route-id="3"
+    />
   </section>
 </template>
 
@@ -104,6 +120,7 @@ import {
   runAction as applyAction,
 } from '@/api/backend-service'
 import type { EntryRow } from '@/data/types'
+import ClueHandoverPanel from '@/views/ClueHandoverPanel.vue'
 
 const props = defineProps<{ moduleKey: string }>()
 const meta = moduleMeta(props.moduleKey)
@@ -115,6 +132,9 @@ const filterFields = meta.fields.slice(0, 3)
 const showCreate = ref(false)
 const creating = ref(false)
 const createValues = ref<Record<string, string>>({})
+// 交接类动作需要证明办理单位和经办人；其他动作留空即可。
+const actionUnit = ref('')
+const actionOperator = ref('')
 const stats = computed(() => [
   { label: meta.metrics[0], value: total.value },
   { label: meta.metrics[1], value: rows.value.filter((row) => row.status === meta.statuses[1]).length },
@@ -168,7 +188,10 @@ async function submitCreate() {
 async function runAction(action: string, row: EntryRow) {
   errorMessage.value = ''
   try {
-    const result = await applyAction(meta.key, Number(row.id), action)
+    const actor = meta.key === 'illegal_clue'
+      ? { unit: actionUnit.value.trim(), operator: actionOperator.value.trim() }
+      : undefined
+    const result = await applyAction(meta.key, Number(row.id), action, actor)
     if (!result.ok) throw new Error(result.message)
     await reload()
   } catch (error) {

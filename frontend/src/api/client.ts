@@ -19,3 +19,16 @@ export async function fetchJson<T>(path: string): Promise<T> {
   }
   return (await response.json()) as T
 }
+
+/**
+ * 交接接口会把业务拒绝原因放在响应体里（403/409 等），页面需要读出来展示，
+ * 不能简单吞掉。这里返回解析后的 JSON，并附带 HTTP 状态。
+ */
+export async function requestHandover<T>(
+  path: string,
+  init?: RequestInit,
+): Promise<{ body: T; httpStatus: number }> {
+  const response = await request(path, init)
+  const body = (await response.json()) as T
+  return { body, httpStatus: response.status }
+}

@@ -77,3 +77,49 @@ npm run dev
 - 每个业务模块的领域逻辑位于 `backend/app/services/`。
 - 列表接口统一返回 `{ items, total, page, size }`，动作接口统一返回 `{ ok, message }`。
 - 状态流转只允许在 `app/services` 里改，路由层不做业务判断。
+
+## 违法线索责任队移交与取证协同
+
+`backend/app/services/clue_handover.py` 负责线索交接的领域逻辑，
+`backend/app/routers/handover.py` 暴露 `/api/handover` 接口，违法线索页面
+（`/illegal_clue`）底部有一个「线索接手回执与巡护路线取证」面板。
+
+核心规则：
+
+- **责任归属**：接手单位签收线索后生成`线索接手回执`（`JS-2026-xxxx`）。
+  一条线索只有一张回执，重复接手返回 409。受理方必须是该线索证据之外的单位。
+- **证据出处**：回执冻结每份证据的证据号、原件指纹、原队、取证时间与材料归属。
+  接手只改变当前保管单位，不改证据号、原队和材料归属。
+- **同一原件去重**：登记取证以原件指纹为幂等键。西队从原页补传、东队拿到的
+  同一原件都沿用原取证号，不会另占证据号。
+- **断线续传**：分片上传按「凭据号 + 证据号」写回原证据；移交前签发的西队凭据
+  不因移交失效，接手时再为东队签发一张接手续传凭据，两队可各自续传。重复分片
+  幂等忽略；越界分片、跨证据凭据、无凭据上传全部拒绝。
+- **反馈权限**：只有回执上的接手单位**经办人**能确认反馈。其他单位（包括证据原队）
+  的确认/修改请求一律拒绝；经通用动作接口 `POST /api/illegal_clue/{id}/actions`
+  走同样校验，需带上 `unit` 和 `operator`。
+- **办结回巡护**：办结采纳且已上传的材料标记为「回巡护备查」；仍在传输中的
+  材料挂起，续传完成后自动归档，无需再点一次反馈。
+- **可回查**：`GET /api/handover/clues/{id}/audit` 返回实际签办人、证据原队与
+  完整审计事件；`GET /api/handover/routes/{id}/evidence` 按路线列出取证、
+  未传完照片、接手回执索引和已回巡护备查的材料。
+
+接口一览：
+
+| 方法 | 路径 | 说明 |
+| --- | --- | --- |
+| GET | `/api/handover/clues/{id}` | 线索交接台账（回执、材料、凭据、反馈权限） |
+| GET | `/api/handover/clues/{id}/receipt` | 接手回执（含证据出处快照） |
+| GET | `/api/handover/clues/{id}/feedback-permission?unit=&operator=` | 反馈权限判定 |
+| POST | `/api/handover/clues/{id}/accept` | 接手单位签收并生成回执 |
+| POST | `/api/handover/clues/{id}/evidence` | 登记取证（同一原件沿用原取证号） |
+| POST | `/api/handover/clues/{id}/evidence/{eid}/supplement` | 签发补证/续传凭据 |
+| GET/POST | `/api/handover/clues/{id}/evidence/{eid}/upload` | 查询进度 / 上传分片 |
+| POST | `/api/handover/clues/{id}/feedback` | 接手单位经办人确认反馈 |
+| GET | `/api/handover/clues/{id}/audit` | 回看实际签办人与证据原队 |
+| GET | `/api/handover/routes/{id}/evidence` | 巡护路线取证与回执索引 |
+
+示例数据准备在线索 `ILLE-2026-002`（id=2）：西队移交前获批补拍照片，只传到
+2/4 分片就断线，凭据 `UP-WEST-0001` 仍有效。测试见
+`backend/tests/test_clue_handover.py`。
+

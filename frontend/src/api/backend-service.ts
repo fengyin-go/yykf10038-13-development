@@ -1,6 +1,15 @@
-import { request } from './client'
+import { request, requestHandover } from './client'
 import { moduleMeta } from '@/data/modules'
-import type { ActionResult, EntryRow, OverviewResult, PageResult } from '@/data/types'
+import type {
+  ActionResult,
+  ClueAudit,
+  ClueHandoverDetail,
+  EntryRow,
+  HandoverResponse,
+  OverviewResult,
+  PageResult,
+  RouteEvidence,
+} from '@/data/types'
 
 export { moduleMeta }
 
@@ -29,10 +38,11 @@ export async function runAction(
   key: string,
   id: number,
   action: string,
+  actor?: { unit: string; operator: string },
 ): Promise<ActionResult> {
   const response = await request(`/api/${key}/${id}/actions`, {
     method: 'POST',
-    body: JSON.stringify({ action }),
+    body: JSON.stringify({ action, ...(actor ?? {}) }),
   })
   return await response.json()
 }
@@ -84,4 +94,84 @@ export async function loadReportSummary(reportId: number): Promise<any> {
   const response = await request(`/api/cross/report/${reportId}/summary`)
   if (!response.ok) throw new Error('报告汇总加载失败')
   return await response.json()
+}
+
+// --- 线索交接：接手回执、取证出处、续传与反馈权限 ---
+
+export async function loadClueHandover(
+  clueId: number,
+): Promise<HandoverResponse<ClueHandoverDetail>> {
+  const { body } = await requestHandover<HandoverResponse<ClueHandoverDetail>>(
+    `/api/handover/clues/${clueId}`,
+  )
+  return body
+}
+
+export async function acceptHandover(
+  clueId: number,
+  payload: { unit: string; operator: string; evidence_ids?: number[]; fingerprints?: string[] },
+): Promise<{ body: HandoverResponse<ClueHandoverDetail | null>; httpStatus: number }> {
+  return await requestHandover<HandoverResponse<ClueHandoverDetail | null>>(
+    `/api/handover/clues/${clueId}/accept`,
+    { method: 'POST', body: JSON.stringify(payload) },
+  )
+}
+
+export async function registerEvidence(
+  clueId: number,
+  payload: { unit: string; operator: string; values: Record<string, unknown> },
+): Promise<{ body: HandoverResponse<any> & { reused?: boolean }; httpStatus: number }> {
+  return await requestHandover(
+    `/api/handover/clues/${clueId}/evidence`,
+    { method: 'POST', body: JSON.stringify(payload) },
+  )
+}
+
+export async function approveSupplement(
+  clueId: number,
+  evidenceId: number,
+  payload: { unit: string; operator: string; reason?: string },
+): Promise<{ body: HandoverResponse<any>; httpStatus: number }> {
+  return await requestHandover(
+    `/api/handover/clues/${clueId}/evidence/${evidenceId}/supplement`,
+    { method: 'POST', body: JSON.stringify(payload) },
+  )
+}
+
+export async function uploadChunk(
+  clueId: number,
+  evidenceId: number,
+  token: string,
+  index: number,
+): Promise<{ body: HandoverResponse<any>; httpStatus: number }> {
+  return await requestHandover(
+    `/api/handover/clues/${clueId}/evidence/${evidenceId}/upload`,
+    { method: 'POST', body: JSON.stringify({ token, index }) },
+  )
+}
+
+export async function confirmClueFeedback(
+  clueId: number,
+  payload: { unit: string; operator: string; material_ids?: number[]; remark?: string },
+): Promise<{ body: HandoverResponse<any>; httpStatus: number }> {
+  return await requestHandover(
+    `/api/handover/clues/${clueId}/feedback`,
+    { method: 'POST', body: JSON.stringify(payload) },
+  )
+}
+
+export async function loadRouteEvidence(
+  routeId: number,
+): Promise<HandoverResponse<RouteEvidence>> {
+  const { body } = await requestHandover<HandoverResponse<RouteEvidence>>(
+    `/api/handover/routes/${routeId}/evidence`,
+  )
+  return body
+}
+
+export async function loadClueAudit(clueId: number): Promise<HandoverResponse<ClueAudit>> {
+  const { body } = await requestHandover<HandoverResponse<ClueAudit>>(
+    `/api/handover/clues/${clueId}/audit`,
+  )
+  return body
 }

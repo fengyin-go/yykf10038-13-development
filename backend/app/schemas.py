@@ -29,3 +29,43 @@ class EntryPayload(BaseModel):
 class ActionPayload(BaseModel):
     action: str
     remark: str | None = None
+    # 交接相关动作需要证明办理单位与经办人；其他模块忽略这两个字段。
+    unit: str | None = None
+    operator: str | None = None
+
+
+class HandoverAcceptPayload(BaseModel):
+    """接手单位签收线索：证明实际接手的单位和经办人。"""
+
+    unit: str
+    operator: str
+    evidence_ids: list[int] = Field(default_factory=list)
+    fingerprints: list[str] = Field(default_factory=list)
+
+
+class EvidencePayload(BaseModel):
+    """巡护路线现场取证登记；原件指纹用于同一原件的证据号去重。"""
+
+    unit: str
+    operator: str
+    values: dict[str, Any] = Field(default_factory=dict)
+
+
+class SupplementPayload(BaseModel):
+    unit: str
+    operator: str
+    reason: str = "补充取证批准"
+
+
+class ChunkPayload(BaseModel):
+    token: str
+    index: int
+    unit: str | None = None
+    operator: str | None = None
+
+
+class FeedbackPayload(BaseModel):
+    unit: str
+    operator: str
+    material_ids: list[int] = Field(default_factory=list)
+    remark: str = ""
